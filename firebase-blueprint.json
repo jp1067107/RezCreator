@@ -1,0 +1,72 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Information about a user.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string"
+        },
+        "subscriptionStatus": {
+          "type": "string",
+          "enum": ["active", "inactive"]
+        },
+        "stripeCustomerId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "number"
+        }
+      },
+      "required": ["email", "subscriptionStatus", "createdAt"]
+    },
+    "ResumeData": {
+      "title": "Resume Data",
+      "description": "A resume created by the professional.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "number"
+        },
+        "keywords": {
+          "type": "array"
+        },
+        "templateType": {
+          "type": "string"
+        },
+        "coverLetter": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object",
+          "description": "Complete JSON object with resume details (personalInfo, experiences, etc.)"
+        }
+      },
+      "required": ["userId", "title", "createdAt", "updatedAt", "templateType", "data"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "User profiles. Each document ID corresponds to the Firebase Auth uid."
+    },
+    "resumes/{resumeId}": {
+      "schema": {
+        "$ref": "#/entities/ResumeData"
+      },
+      "description": "Resumes created by users."
+    }
+  }
+}
