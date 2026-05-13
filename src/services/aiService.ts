@@ -65,36 +65,141 @@ ${JSON.stringify(resumeJson)}`;
   return response.choices[0]?.message?.content?.trim() || "";
 };
 
-export const importResumeFromText = async (text: string): Promise<Partial<ResumeData>> => {
-  const groq = new Groq({ apiKey: import.meta.env.VITE_GROQ_API_KEY, dangerouslyAllowBrowser: true });
-  const prompt = `Extraia os dados deste currículo e retorne ESTRITAMENTE o seguinte formato JSON:
-{
-  "title": "Nome do Cliente - Cargo",
-  "personalInfo": { "fullName": "", "email": "", "phone": "", "location": "", "linkedIn": "", "jobTitle": "" },
-  "summary": "",
-  "experiences": [ { "id": "uuid-aqui", "company": "", "position": "", "startDate": "", "endDate": "", "current": boolean, "description": "" } ],
-  "education": [ { "id": "uuid-aqui", "institution": "", "degree": "", "fieldOfStudy": "", "startDate": "", "endDate": "", "current": boolean, "description": "" } ],
-  "skills": [ { "id": "uuid-aqui", "name": "", "level": "Intermediário" } ],
-  "courses": [ { "id": "uuid-aqui", "name": "", "institution": "", "completionDate": "" } ]
-}
-Texto orginal:
-${text}`;
-
-  const response = await groq.chat.completions.create({
-    messages: [
-      { role: "system", content: "Extraia e formate os dados. Responda APENAS com JSON, sem explicações adicionais." },
-      { role: "user", content: prompt }
-    ],
-    model: "llama-3.3-70b-versatile",
-    response_format: { type: "json_object" }
+export const importResumeFromFiles = async (text: string, images: { mimeType: string, data: string }[]): Promise<Partial<ResumeData>> => {
+  const response = await fetch('/api/import-resume', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, images })
   });
-  
-  try {
-    const content = response.choices[0]?.message?.content || "";
-    const parsed = JSON.parse(content);
-    return parsed;
-  } catch (err) {
-    console.error("Failed to parse extracted resume", err);
-    throw new Error("Não foi possível processar o currículo.");
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || "Não foi possível processar o currículo.");
   }
+
+  const parsed = await response.json();
+  
+  // Transform the new JSON schema into our ResumeData format
+  const { v4: uuidv4 } = await import('uuid');
+  
+  const formattedData: Partial<ResumeData> = {
+    title: `Currículo - ${parsed.personalInfo?.fullName || 'Importado'}`,
+    personalInfo: parsed.personalInfo,
+    summary: parsed.personalInfo?.summary || "",
+    experiences: (parsed.experience || []).map((exp: any) => ({
+      id: uuidv4(),
+      company: exp.company || "",
+      position: exp.position || "",
+      startDate: exp.startDate || "",
+      endDate: exp.endDate || "",
+      current: !exp.endDate,
+      description: exp.description || ""
+    })),
+    education: (parsed.education || []).map((edu: any) => ({
+      id: uuidv4(),
+      institution: edu.institution || "",
+      degree: edu.degree || "",
+      fieldOfStudy: "",
+      startDate: edu.startDate || "",
+      endDate: edu.endDate || "",
+      current: !edu.endDate,
+      description: ""
+    })),
+    skills: (parsed.skills || []).map((skill: any) => ({
+      id: uuidv4(),
+      name: skill.name || "",
+      level: "Intermediário"
+    })),
+    courses: (parsed.courses || []).map((course: any) => ({
+      id: uuidv4(),
+      name: course.name || "",
+      institution: course.institution || "",
+      completionDate: ""
+    })),
+  };
+
+  // Add customSections logic if we were storing them (for now they are not explicitly in ResumeData, could merge them into summary or skills?)
+  if (parsed.customSections && parsed.customSections.length > 0) {
+    let customText = "\n\nSeções Adicionais:\n";
+    parsed.customSections.forEach((section: any) => {
+      customText += `\n--- ${section.name} ---\n`;
+      (section.items || []).forEach((item: any) => {
+        customText += `- ${item.title}`;
+        if (item.subtitle) customText += ` (${item.subtitle})`;
+        if (item.description) customText += `: ${item.description}`;
+        customText += "\n";
+      });
+    });
+    formattedData.summary = (formattedData.summary || "") + customText;
+  }
+
+  return formattedData;
+};
+
+export const editResumeWithAI = async (resumeJson: any, prompt: string): Promise<Partial<ResumeData>> => {
+  const response = await fetch('/api/edit-resume', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ resumeJson, prompt })
+  });
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || "Não foi possível modificar o currículo.");
+  }
+
+  const parsed = await response.json();
+  const { v4: uuidv4 } = await import('uuid');
+  
+  const formattedData: Partial<ResumeData> = {
+    title: `Modificado por IA`,
+    personalInfo: parsed.personalInfo,
+    summary: parsed.personalInfo?.summary || "",
+    experiences: (parsed.experience || []).map((exp: any) => ({
+      id: uuidv4(),
+      company: exp.company || "",
+      position: exp.position || "",
+      startDate: exp.startDate || "",
+      endDate: exp.endDate || "",
+      current: !exp.endDate,
+      description: exp.description || ""
+    })),
+    education: (parsed.education || []).map((edu: any) => ({
+      id: uuidv4(),
+      institution: edu.institution || "",
+      degree: edu.degree || "",
+      fieldOfStudy: "",
+      startDate: edu.startDate || "",
+      endDate: edu.endDate || "",
+      current: !edu.endDate,
+      description: ""
+    })),
+    skills: (parsed.skills || []).map((skill: any) => ({
+      id: uuidv4(),
+      name: skill.name || "",
+      level: "Intermediário"
+    })),
+    courses: (parsed.courses || []).map((course: any) => ({
+      id: uuidv4(),
+      name: course.name || "",
+      institution: course.institution || "",
+      completionDate: ""
+    })),
+  };
+
+  if (parsed.customSections && parsed.customSections.length > 0) {
+    let customText = "\n\nSeções Adicionais:\n";
+    parsed.customSections.forEach((section: any) => {
+      customText += `\n--- ${section.name} ---\n`;
+      (section.items || []).forEach((item: any) => {
+        customText += `- ${item.title}`;
+        if (item.subtitle) customText += ` (${item.subtitle})`;
+        if (item.description) customText += `: ${item.description}`;
+        customText += "\n";
+      });
+    });
+    formattedData.summary = (formattedData.summary || "") + customText;
+  }
+
+  return formattedData;
 };

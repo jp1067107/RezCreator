@@ -9,7 +9,7 @@ export interface ResumeData {
   skills: Skill[];
   courses: Course[];
   keywords: string[]; // Keywords highlighted by AI for ATS
-  templateType: 'modern' | 'classic' | 'minimalist';
+  templateType: 'executivo' | 'tecnico' | 'criativo';
   coverLetter?: string;
   createdAt: number;
   updatedAt: number;

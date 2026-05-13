@@ -29,62 +29,18 @@ service cloud.firestore {
     }
     
     match /users/{userId} {
-      // Users can read their own profile.
-      allow get: if isOwner(userId) && isValidId(userId);
-      // Users shouldn't be listed via queries, only direct gets
-      allow list: if false;
-      
-      // Users can only create their own profile initially.
-      // Modifying subscription needs to happen via backend (Stripe webhook)
-      allow create: if isOwner(userId) && isValidId(userId) &&
-        data.keys().hasAll(['email', 'subscriptionStatus', 'createdAt']) &&
-        isValidUserProfile(incoming()) && 
-        incoming().subscriptionStatus == 'inactive' && // Can't start active
-        incoming().createdAt == request.time.toMillis();
-        
-      // For updates, users can only update specific benign fields (e.g., none currently).
-      // Webhook (admin) handles other updates.
-      allow update: if false;
-      
-      allow delete: if false; // Users cannot delete their profile themselves
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isSignedIn() && request.auth.uid == userId;
+      allow delete: if false; 
     }
     
-    // Resume Data Validation
-    function isValidResumeData(data) {
-      return data.userId is string && data.userId == request.auth.uid &&
-             data.title is string && data.title.size() <= 200 &&
-             data.templateType is string && data.templateType.size() <= 50 &&
-             data.createdAt is number &&
-             data.updatedAt is number &&
-             data.data is map && 
-             ( !('keywords' in data) || (data.keywords is list && data.keywords.size() <= 100) ) &&
-             ( !('coverLetter' in data) || (data.coverLetter is string && data.coverLetter.size() <= 20000) );
-    }
-
     match /resumes/{resumeId} {
-      // List only owned resumes
-      allow list: if isSignedIn() && existing().userId == request.auth.uid;
-      
-      // Get only owned resume
-      allow get: if isSignedIn() && isValidId(resumeId) && existing().userId == request.auth.uid;
-      
-      // Create new resume
-      allow create: if isSignedIn() && isValidId(resumeId) &&
-        incoming().keys().hasAll(['userId', 'title', 'templateType', 'createdAt', 'updatedAt', 'data']) &&
-        isValidResumeData(incoming()) &&
-        incoming().createdAt == request.time.toMillis() &&
-        incoming().updatedAt == request.time.toMillis();
-        
-      // Update owned resume
-      allow update: if isSignedIn() && isValidId(resumeId) && existing().userId == request.auth.uid &&
-        isValidResumeData(incoming()) &&
-        incoming().userId == existing().userId &&
-        incoming().createdAt == existing().createdAt &&
-        incoming().updatedAt == request.time.toMillis() &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'templateType', 'data', 'keywords', 'coverLetter', 'updatedAt']);
-        
-      // Delete owned resume
-      allow delete: if isSignedIn() && isValidId(resumeId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
   }
 }

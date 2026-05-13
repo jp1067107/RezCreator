@@ -34,18 +34,22 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({ children }
       if (currentUser) {
         // Fetch or create user profile
         const userRef = doc(db, 'users', currentUser.uid);
-        const docSnap = await getDoc(userRef);
-        
-        if (docSnap.exists()) {
-          setUserProfile({ id: docSnap.id, ...docSnap.data() } as UserProfile);
-        } else {
-          const newProfile: Omit<UserProfile, 'id'> = {
-            email: currentUser.email || '',
-            subscriptionStatus: 'inactive',
-            createdAt: Date.now(),
-          };
-          await setDoc(userRef, newProfile);
-          setUserProfile({ id: currentUser.uid, ...newProfile });
+        try {
+          const docSnap = await getDoc(userRef);
+          
+          if (docSnap.exists()) {
+            setUserProfile({ id: docSnap.id, ...docSnap.data() } as UserProfile);
+          } else {
+            const newProfile: Omit<UserProfile, 'id'> = {
+              email: currentUser.email || '',
+              subscriptionStatus: 'inactive',
+              createdAt: Date.now(),
+            };
+            await setDoc(userRef, newProfile);
+            setUserProfile({ id: currentUser.uid, ...newProfile });
+          }
+        } catch (e) {
+          console.error("AuthContext Firestore Error:", e);
         }
       } else {
         setUserProfile(null);
